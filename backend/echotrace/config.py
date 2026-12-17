@@ -20,5 +20,6 @@ def status():
         "hindsight": "configured"
         if value("HINDSIGHT_API_KEY") and value("HINDSIGHT_BANK_ID")
         else "unavailable",
-        "band": "configured" if value("BAND_API_KEY") else "blocked_unconfigured",
+        # A key alone is not evidence of a running Tom/Jerry collaboration.
+        "band": "blocked_unconfigured",
     }
