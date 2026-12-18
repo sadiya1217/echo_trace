@@ -12,9 +12,135 @@ async function api(path, options) {
   return body;
 }
 
+
+function VoiceControls({ result }) {
+  const [muted, setMuted] = React.useState(false);
+  const [speaking, setSpeaking] = React.useState('');
+
+  const speak = (message, language, speaker) => {
+    if (!message || !window.speechSynthesis) return;
+
+    window.speechSynthesis.cancel();
+    setSpeaking('');
+
+    if (muted) return;
+
+    const languageCodes = {
+      en: 'en-IN',
+      hi: 'hi-IN',
+      te: 'te-IN',
+      ta: 'ta-IN'
+    };
+
+    const utterance = new SpeechSynthesisUtterance(message);
+    utterance.lang = languageCodes[language] || 'en-IN';
+
+    const voices = window.speechSynthesis.getVoices();
+    const matching = voices.filter(voice =>
+      voice.lang.toLowerCase().startsWith(utterance.lang.slice(0, 2))
+    );
+
+    if (matching.length) {
+      const preferred = speaker === 'tom' ? 0 : matching.length - 1;
+      utterance.voice = matching[preferred];
+    }
+
+    utterance.pitch = speaker === 'tom' ? 0.85 : 1.2;
+    utterance.rate = speaker === 'tom' ? 0.92 : 1.05;
+
+    utterance.onstart = () => setSpeaking(speaker);
+    utterance.onend = () => setSpeaking('');
+    utterance.onerror = () => setSpeaking('');
+
+    window.speechSynthesis.speak(utterance);
+  };
+
+  React.useEffect(() => {
+    return () => window.speechSynthesis?.cancel();
+  }, []);
+
+  const analysisText = [
+    result.analysis?.insight,
+    ...(result.analysis?.issues || []).map(issue =>
+      `${issue.title}. ${issue.evidence || ''}`
+    )
+  ].filter(Boolean).join('. ');
+
+  // These fields must be populated by the backend with actual BAND messages.
+  const collaboration = result.collaboration || {};
+  const tomResponse = collaboration.tom_response;
+  const jerryResponse = collaboration.jerry_response;
+
+  return (
+    <div className="voice-controls">
+      <h3>Voice playback</h3>
+
+      <button className="ghost" onClick={() =>
+        speak(result.original_text,
+          result.detected_language || result.response_language, 'tom')
+      }>
+        🔊 Play customer feedback
+      </button>
+
+      <button className="ghost" disabled={!analysisText}
+        onClick={() => speak(analysisText, 'en', 'jerry')}>
+        🔊 Play analysis
+      </button>
+
+      <div className="agent-voice-controls">
+        <h4>Tom & Jerry — Agent voices</h4>
+
+        <button className="ghost" disabled={!tomResponse}
+          onClick={() => speak(tomResponse, 'en', 'tom')}>
+          🔊 Tom: Speak findings
+        </button>
+
+        <button className="ghost" disabled={!jerryResponse}
+          onClick={() => speak(jerryResponse, 'en', 'jerry')}>
+          🔊 Jerry: Speak independent review
+        </button>
+
+        {!tomResponse && !jerryResponse &&
+          <p className="muted">
+            Waiting for actual BAND responses from Tom and Jerry.
+          </p>
+        }
+
+        {tomResponse && !jerryResponse &&
+          <p className="muted">Tom's response received. Waiting for Jerry.</p>
+        }
+      </div>
+
+      <button className="ghost" onClick={() => {
+        window.speechSynthesis.cancel();
+        setSpeaking('');
+        setMuted(previous => !previous);
+      }}>
+        {muted ? 'Unmute' : 'Mute'}
+      </button>
+
+      <button className="ghost" onClick={() => {
+        window.speechSynthesis.cancel();
+        setSpeaking('');
+      }}>
+        Stop speaking
+      </button>
+
+      {speaking &&
+        <p className="muted">
+          Speaking: {speaking === 'tom' ? 'Tom' :
+            speaking === 'jerry' ? 'Jerry' : speaking}
+        </p>
+      }
+    </div>
+  );
+}
+
+
 function MemoryState({ result }) {
   const statusText = (status) => (status || 'not available').replaceAll('_', ' ');
   return <section className="card result" aria-labelledby="analysis-title">
+    <VoiceControls result={result} />
     <div className="section-heading"><div><span className="eyebrow">LATEST SUBMISSION</span><h2 id="analysis-title">Feedback analysis</h2></div><span className="pill">{statusText(result.status)}</span></div>
     <div className="status-grid">
       <div><small>Analysis</small><b>{statusText(result.analysis_status)} · {result.analysis_provider || 'unknown provider'}</b></div>
